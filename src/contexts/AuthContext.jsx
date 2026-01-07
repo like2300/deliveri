@@ -97,26 +97,29 @@ export const AuthProvider = ({ children }) => {
 
   const verifyOtp = async (identifier, token, type = 'email') => {
     console.log(`[DEBUG] OTP verification attempted at ${new Date().toISOString()} for ${type}: ${identifier}, token length: ${token.length}`);
-    let params;
-    if (type === 'email') {
-      params = {
+
+    // For non-email types, proceed as before
+    if (type !== 'email') {
+      return supabase.auth.verifyOtp({ phone: identifier, token, type: 'sms' });
+    }
+
+    // For email, first try to verify as a login OTP
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: identifier,
+      token,
+      type: 'email', // For existing users
+    });
+
+    // If there's an error, it might be a new user, so try as a signup OTP
+    if (error) {
+      console.warn("Could not verify OTP with type 'email'. Retrying with 'signup'.");
+      return supabase.auth.verifyOtp({
         email: identifier,
         token,
-        type: 'email',
-      };
-    } else {
-      params = {
-        phone: identifier,
-        token,
-        type: 'sms',
-      };
+        type: 'signup', // For new users
+      });
     }
-    const { data, error } = await supabase.auth.verifyOtp(params);
-    if (error) {
-      console.error(`[DEBUG] OTP verification failed at ${new Date().toISOString()}:`, error);
-    } else {
-      console.log(`[DEBUG] OTP verification successful at ${new Date().toISOString()}`);
-    }
+
     return { data, error };
   };
 
